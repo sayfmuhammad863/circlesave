@@ -61,8 +61,8 @@ export function makeHandler({ apiKey, fetchFn = fetch, expectedAmountPi = EXPECT
         "Access-Control-Max-Age": "86400" });
       return res.end();
     }
-    if (req.method === "GET" && path === "/health")
-      return send(200, { ok: true, app: "arisan-circle", piKeyConfigured: Boolean(apiKey) });
+    if (req.method === "GET" && (path === "/health" || path === "/api/health"))
+      return send(200, { ok: true, app: "circlesave", piKeyConfigured: Boolean(apiKey) });
     if (req.method === "GET" && STATIC.has(path)) {
       const [file, type] = STATIC.get(path);
       try {
