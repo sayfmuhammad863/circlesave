@@ -5,7 +5,7 @@
 // frontend is static, so real Pi payments need this set to the backend
 // origin once it is deployed; until then payments stay simulated/sandbox
 // and nothing is recorded without backend-confirmed completion.
-export const BACKEND_BASE = "";
+export const BACKEND_BASE = "https://circlesave-backend.wondrashorts.workers.dev";
 
 // PI_SANDBOX: true while the app is on Pi Staging (Testnet). Flip to false
 // ONLY together with a deployed BACKEND_BASE (https) and the production app
