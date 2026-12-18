@@ -1,0 +1,14 @@
+{
+  "name": "arisan-circle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CircleSave - rotating group savings on Pi (Pi Next Hackathon)",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/pi-backend.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}
