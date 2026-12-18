@@ -36,6 +36,7 @@
 <script type="module">
 import { createCircle, recordPayment, settleRound, recipientOf, missingPayers } from "./src/arisan.mjs";
 import { initPi, authenticatePi, payContribution, resolveIncompletePayment } from "./src/pi-bridge.mjs";
+import { BACKEND_BASE } from "./src/config.mjs";
 let piAuth = null;
 initPi(window, { sandbox: true }).then(async ({ mode }) => {
   if (mode !== "pi") return; // stays honest simulation outside Pi Browser
@@ -43,7 +44,7 @@ initPi(window, { sandbox: true }).then(async ({ mode }) => {
     piAuth = await authenticatePi(window, (payment) => {
       // Official Pi flow: an unfinished payment must be completed/cancelled
       // server-side or the user stays locked out of new payments.
-      resolveIncompletePayment(payment)
+      resolveIncompletePayment(payment, { backendBase: BACKEND_BASE })
         .then((r) => { document.getElementById("log").textContent =
           `Recovered an unfinished payment (${r.action ?? "resolved"}). You can pay again.`; })
         .catch(() => { document.getElementById("log").textContent =
@@ -75,7 +76,7 @@ $("pay").onclick = async () => {
     $("pay").disabled = true;
     try {
       const { paymentId, txid } = await payContribution(window,
-        { amountPi: 5, round: circle.round, accessToken: piAuth.accessToken });
+        { amountPi: 5, round: circle.round, accessToken: piAuth.accessToken, backendBase: BACKEND_BASE });
       recordPayment(circle, next, paymentId);
       $("log").textContent = `${next} paid 5 Pi (tx ${txid}). Waiting: ${missingPayers(circle).join(", ") || "nobody — settle the round!"}`;
     } catch (e) {

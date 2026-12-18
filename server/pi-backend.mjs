@@ -21,6 +21,7 @@ const STATIC = new Map([
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/src/arisan.mjs", ["src/arisan.mjs", "text/javascript; charset=utf-8"]],
   ["/src/pi-bridge.mjs", ["src/pi-bridge.mjs", "text/javascript; charset=utf-8"]],
+  ["/src/config.mjs", ["src/config.mjs", "text/javascript; charset=utf-8"]],
   ["/assets/logo-1024.png", ["assets/logo-1024.png", "image/png"]],
   ["/assets/preview-1600x900.png", ["assets/preview-1600x900.png", "image/png"]],
   ["/privacy.html", ["privacy.html", "text/html; charset=utf-8"]],
@@ -38,13 +39,28 @@ export async function piPlatformPost(path, body, { apiKey, fetchFn = fetch }) {
   return res.json().catch(() => ({}));
 }
 
-export function makeHandler({ apiKey, fetchFn = fetch, expectedAmountPi = EXPECTED_AMOUNT_PI }) {
+const DEFAULT_ALLOWED_ORIGIN = "https://sayfmuhammad863.github.io";
+export function makeHandler({ apiKey, fetchFn = fetch, expectedAmountPi = EXPECTED_AMOUNT_PI,
+  allowedOrigin = process.env.ALLOWED_ORIGIN ?? DEFAULT_ALLOWED_ORIGIN }) {
   return async (req, res) => {
+    // CORS: the static GitHub Pages frontend calls this backend cross-origin.
+    // Only the exact configured origin is allowed; no credentials are used
+    // (the Pi access token travels in the Authorization header).
+    const cors = req.headers?.origin === allowedOrigin
+      ? { "Access-Control-Allow-Origin": allowedOrigin, "Vary": "Origin" } : {};
     const send = (code, obj) => {
-      res.writeHead(code, { "Content-Type": "application/json" });
+      res.writeHead(code, { "Content-Type": "application/json", ...cors });
       res.end(JSON.stringify(obj));
     };
     const path = (req.url ?? "/").split("?")[0];
+    if (req.method === "OPTIONS" && path.startsWith("/api/")) {
+      if (!cors["Access-Control-Allow-Origin"]) return send(403, { error: "origin not allowed" });
+      res.writeHead(204, { ...cors,
+        "Access-Control-Allow-Methods": "POST",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Max-Age": "86400" });
+      return res.end();
+    }
     if (req.method === "GET" && path === "/health")
       return send(200, { ok: true, app: "arisan-circle", piKeyConfigured: Boolean(apiKey) });
     if (req.method === "GET" && STATIC.has(path)) {

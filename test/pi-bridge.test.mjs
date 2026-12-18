@@ -131,3 +131,24 @@ test("bridge forwards incomplete payment id to backend", async () => {
   assert.equal(calls[0].url, "/api/payments/incomplete");
   await assert.rejects(resolveIncompletePayment({}, { fetchFn }), /no identifier/);
 });
+
+test("CORS: Pages origin allowed on preflight+responses, others rejected", async () => {
+  const handler = makeHandler({ apiKey: "k", fetchFn: okFetch([]) });
+  const call = async (method, url, headers = {}) => {
+    let code, hdrs, body;
+    const res = { writeHead: (c, h) => { code = c; hdrs = h ?? {}; }, end: (b) => { body = b; } };
+    await handler({ method, url, headers, [Symbol.asyncIterator]: async function* () {} }, res);
+    return { code, hdrs, body: String(body ?? "") };
+  };
+  const good = await call("OPTIONS", "/api/payments/approve", { origin: "https://sayfmuhammad863.github.io" });
+  assert.equal(good.code, 204);
+  assert.equal(good.hdrs["Access-Control-Allow-Origin"], "https://sayfmuhammad863.github.io");
+  assert.match(good.hdrs["Access-Control-Allow-Headers"], /Authorization/);
+  const evil = await call("OPTIONS", "/api/payments/approve", { origin: "https://evil.example" });
+  assert.equal(evil.code, 403);
+  assert.equal(evil.hdrs["Access-Control-Allow-Origin"], undefined);
+  const health = await call("GET", "/health", { origin: "https://sayfmuhammad863.github.io" });
+  assert.equal(health.hdrs["Access-Control-Allow-Origin"], "https://sayfmuhammad863.github.io");
+  const cfg = await call("GET", "/src/config.mjs");
+  assert.equal(cfg.code, 200); assert.match(cfg.body, /BACKEND_BASE/);
+});
