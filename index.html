@@ -36,9 +36,9 @@
 <script type="module">
 import { createCircle, recordPayment, settleRound, recipientOf, missingPayers } from "./src/arisan.mjs";
 import { initPi, authenticatePi, payContribution, resolveIncompletePayment } from "./src/pi-bridge.mjs";
-import { BACKEND_BASE } from "./src/config.mjs";
+import { BACKEND_BASE, PI_SANDBOX } from "./src/config.mjs";
 let piAuth = null;
-initPi(window, { sandbox: true }).then(async ({ mode }) => {
+initPi(window, { sandbox: PI_SANDBOX }).then(async ({ mode }) => {
   if (mode !== "pi") return; // stays honest simulation outside Pi Browser
   try {
     piAuth = await authenticatePi(window, (payment) => {
@@ -52,7 +52,7 @@ initPi(window, { sandbox: true }).then(async ({ mode }) => {
     });
     document.getElementById("pay").textContent = "Pay my 5 Pi contribution";
     document.getElementById("log").textContent =
-      `Connected as ${piAuth.username} (Pi sandbox). Payment is recorded only after server completion.`;
+      `Connected as ${piAuth.username} (${PI_SANDBOX ? "Pi sandbox" : "Pi production"}). Payment is recorded only after server completion.`;
   } catch (e) {
     document.getElementById("log").textContent = `Pi auth failed: ${e.message}. Simulation mode.`;
   }
