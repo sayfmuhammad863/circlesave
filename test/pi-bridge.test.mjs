@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { piAvailable, initPi, payContribution } from "../src/pi-bridge.mjs";
+import { piAvailable, initPi, payContribution, resolveIncompletePayment } from "../src/pi-bridge.mjs";
 import { makeHandler } from "../server/pi-backend.mjs";
 
 const okFetch = (calls) => async (url, opts) => {
@@ -88,4 +88,46 @@ test("static allowlist serves privacy/terms, blocks server files", async () => {
   const terms = await get("/terms.html"); assert.equal(terms.code,200); assert.match(terms.body,/exactly once/);
   assert.equal((await get("/server/pi-backend.mjs")).code,404);
   assert.equal((await get("/.env")).code,404);
+});
+
+test("incomplete payment: verified tx completed, unverified cancelled, closed untouched", async () => {
+  const mk = (payment) => {
+    const calls = [];
+    const fetchFn = async (url, opts) => { calls.push({ url, opts });
+      return { ok: true, status: 200, json: async () => payment }; };
+    return { calls, handler: makeHandler({ apiKey: "k", fetchFn }) };
+  };
+  let { calls, handler } = mk({ amount: 5, status: { developer_completed: false },
+    transaction: { txid: "tx9", verified: true } });
+  let r = await runHandler(handler, "/api/payments/incomplete", { paymentId: "pay9" });
+  assert.equal(r.payload.action, "completed");
+  assert.equal(calls.at(-1).url, "https://api.minepi.com/v2/payments/pay9/complete");
+  assert.deepEqual(JSON.parse(calls.at(-1).opts.body), { txid: "tx9" });
+
+  ({ calls, handler } = mk({ amount: 5, status: {}, transaction: null }));
+  r = await runHandler(handler, "/api/payments/incomplete", { paymentId: "pay9" });
+  assert.equal(r.payload.action, "cancelled");
+  assert.equal(calls.at(-1).url, "https://api.minepi.com/v2/payments/pay9/cancel");
+
+  ({ calls, handler } = mk({ amount: 999, status: {}, transaction: { txid: "tx9", verified: true } }));
+  r = await runHandler(handler, "/api/payments/incomplete", { paymentId: "pay9" });
+  assert.equal(r.payload.action, "cancelled"); // wrong amount never completed
+
+  ({ calls, handler } = mk({ amount: 5, status: { developer_completed: true }, transaction: { txid: "tx9", verified: true } }));
+  r = await runHandler(handler, "/api/payments/incomplete", { paymentId: "pay9" });
+  assert.equal(r.payload.action, "already-closed");
+  assert.equal(calls.length, 1); // lookup only, no mutation
+
+  const bad = makeHandler({ apiKey: "k", fetchFn: okFetch([]) });
+  assert.equal((await runHandler(bad, "/api/payments/incomplete", { paymentId: "../etc" })).code, 400);
+});
+
+test("bridge forwards incomplete payment id to backend", async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => { calls.push({ url, opts });
+    return { ok: true, status: 200, json: async () => ({ action: "cancelled" }) }; };
+  const r = await resolveIncompletePayment({ identifier: "pay9" }, { fetchFn });
+  assert.equal(r.action, "cancelled");
+  assert.equal(calls[0].url, "/api/payments/incomplete");
+  await assert.rejects(resolveIncompletePayment({}, { fetchFn }), /no identifier/);
 });

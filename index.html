@@ -35,12 +35,20 @@
 <script src="https://sdk.minepi.com/pi-sdk.js"></script>
 <script type="module">
 import { createCircle, recordPayment, settleRound, recipientOf, missingPayers } from "./src/arisan.mjs";
-import { initPi, authenticatePi, payContribution } from "./src/pi-bridge.mjs";
+import { initPi, authenticatePi, payContribution, resolveIncompletePayment } from "./src/pi-bridge.mjs";
 let piAuth = null;
 initPi(window, { sandbox: true }).then(async ({ mode }) => {
   if (mode !== "pi") return; // stays honest simulation outside Pi Browser
   try {
-    piAuth = await authenticatePi(window);
+    piAuth = await authenticatePi(window, (payment) => {
+      // Official Pi flow: an unfinished payment must be completed/cancelled
+      // server-side or the user stays locked out of new payments.
+      resolveIncompletePayment(payment)
+        .then((r) => { document.getElementById("log").textContent =
+          `Recovered an unfinished payment (${r.action ?? "resolved"}). You can pay again.`; })
+        .catch(() => { document.getElementById("log").textContent =
+          "An unfinished payment could not be recovered yet; please reopen the app."; });
+    });
     document.getElementById("pay").textContent = "Pay my 5 Pi contribution";
     document.getElementById("log").textContent =
       `Connected as ${piAuth.username} (Pi sandbox). Payment is recorded only after server completion.`;

@@ -59,12 +59,13 @@ export function makeHandler({ apiKey, fetchFn = fetch, expectedAmountPi = EXPECT
     if (!apiKey) return send(503, { error: "PI_SERVER_API_KEY not configured" });
     let body = {};
     try {
-      const chunks = [];
-      for await (const c of req) chunks.push(c);
+      const chunks = []; let size = 0;
+      for await (const c of req) { size += c.length; if (size > 16384) return send(413, { error: "body too large" }); chunks.push(c); }
       body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
     } catch { return send(400, { error: "invalid JSON" }); }
     const { paymentId, txid } = body;
-    if (req.method !== "POST" || !paymentId) return send(400, { error: "paymentId required" });
+    if (req.method !== "POST" || typeof paymentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(paymentId))
+      return send(400, { error: "valid paymentId required" });
     try {
       if (path === "/api/payments/approve") {
         // Verify the payment matches our contribution before approving.
@@ -77,6 +78,27 @@ export function makeHandler({ apiKey, fetchFn = fetch, expectedAmountPi = EXPECT
           return send(422, { error: `amount mismatch: ${payment?.amount} != ${expectedAmountPi}` });
         await piPlatformPost(`/payments/${paymentId}/approve`, null, { apiKey, fetchFn });
         return send(200, { approved: paymentId });
+      }
+      if (path === "/api/payments/incomplete") {
+        // Recovery for onIncompletePaymentFound (official Pi SDK docs): the
+        // client DTO is never trusted; re-read the payment from Pi servers.
+        const get = await fetchFn(`${PI_API_BASE}/payments/${paymentId}`, {
+          headers: { Authorization: `Key ${apiKey}` },
+        });
+        if (!get.ok) return send(502, { error: `payment lookup HTTP ${get.status}` });
+        const payment = await get.json();
+        const st = payment?.status ?? {};
+        if (st.developer_completed || st.cancelled || st.user_cancelled)
+          return send(200, { resolved: paymentId, action: "already-closed" });
+        const onchainTxid = payment?.transaction?.txid;
+        if (onchainTxid && payment?.transaction?.verified && Number(payment?.amount) === expectedAmountPi) {
+          await piPlatformPost(`/payments/${paymentId}/complete`, { txid: onchainTxid }, { apiKey, fetchFn });
+          return send(200, { resolved: paymentId, action: "completed", txid: onchainTxid });
+        }
+        // No verified on-chain transaction (or wrong amount): cancel so the
+        // user is not locked out of future payments. Never record a contribution.
+        await piPlatformPost(`/payments/${paymentId}/cancel`, null, { apiKey, fetchFn });
+        return send(200, { resolved: paymentId, action: "cancelled" });
       }
       if (path === "/api/payments/complete") {
         if (!txid) return send(400, { error: "txid required" });

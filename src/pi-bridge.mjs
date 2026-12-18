@@ -59,3 +59,14 @@ export function payContribution(win, { amountPi, round, accessToken, fetchFn = f
     );
   });
 }
+
+// Forward an incomplete payment (from Pi.authenticate's
+// onIncompletePaymentFound) to our backend, which re-reads it from Pi
+// servers and completes or cancels it. Without this the user stays locked
+// out of new payments. Resolves the backend action; never records locally.
+export async function resolveIncompletePayment(payment, { accessToken, fetchFn = fetch, backendBase = "" } = {}) {
+  const paymentId = payment?.identifier;
+  if (!paymentId) throw new Error("incomplete payment has no identifier");
+  const res = await postJson(fetchFn, `${backendBase}/api/payments/incomplete`, { paymentId }, accessToken);
+  return res.json().catch(() => ({}));
+}
